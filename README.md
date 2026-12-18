@@ -5,6 +5,7 @@ Engine wallpaper desktop animasi berbasis Rust yang sangat ringan untuk Windows 
 ## Fitur Utama
 
 - **Hardware Video Decode**: Menggunakan Windows Media Foundation (`IMFSourceReader`) dengan akselerasi GPU D3D11 (`IMFDXGIDeviceManager`) dan fallback otomatis ke software decode bila diperlukan.
+- **FPS video otomatis**: Interval frame mengikuti metadata FPS video (termasuk 60 fps dan 59,94 fps). `fps` di konfigurasi menjadi cadangan jika metadata tidak tersedia dan tetap mengatur mode shader.
 - **Shader Fallback**: Menggunakan `wgpu` (DX12) untuk menampilkan gambar statis/beranimasi (`assets/bg.webp` + `assets/motion_mask.png`) jika tidak ada video yang aktif.
 - **Ramah Windows 11**: Mendukung auto-hide taskbar, Aero Peek / taskbar thumbnail preview (`DWMWA_EXCLUDED_FROM_PEEK`), auto-pause saat ada aplikasi fullscreen, dan auto-recovery saat `explorer.exe` restart.
 - **System Tray Menu**: `Choose Wallpaper...`, `Pause`/`Resume`, `Reload Config`, `Open Folder`, `Start with Windows`, dan `Exit`.
