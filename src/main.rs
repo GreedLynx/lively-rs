@@ -488,6 +488,9 @@ fn main() {
     let mut last_progman = workerw::current_progman();
     let mut cached_fs = false;
     let mut msg: MSG = unsafe { std::mem::zeroed() };
+    let mut consecutive_render_errors: u32 = 0;
+    let mut last_recovery_attempt = Instant::now() - Duration::from_secs(10);
+    let render_err_log = base_dir.join("render-error.log");
 
     'main_loop: loop {
         while unsafe { PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) } != 0 {
@@ -512,21 +515,28 @@ fn main() {
             state.choose_wallpaper_requested = false;
             if let Some(chosen) = sys_util::pick_wallpaper_file(tray_hwnd.unwrap_or(hwnd), &base_dir)
             {
+                let mut candidate_cfg = cfg.clone();
                 let stored = match chosen.strip_prefix(&base_dir) {
                     Ok(rel) => rel.to_string_lossy().to_string(),
                     Err(_) => chosen.to_string_lossy().to_string(),
                 };
-                if sys_util::is_video_extension(&chosen) {
-                    cfg.video = Some(stored);
+                let is_video = sys_util::is_video_extension(&chosen);
+                if is_video {
+                    candidate_cfg.video = Some(stored);
                 } else {
-                    cfg.video = None;
-                    cfg.image = stored;
+                    candidate_cfg.video = None;
+                    candidate_cfg.image = stored;
                 }
-                let _ = config::save_config(&config_path, &cfg);
                 if let Ok(new_active) =
-                    ActiveRenderer::create(hwnd, hinstance, width, height, &base_dir, &cfg)
+                    ActiveRenderer::create(hwnd, hinstance, width, height, &base_dir, &candidate_cfg)
                 {
-                    active = new_active;
+                    if !is_video || matches!(&new_active, ActiveRenderer::Video(_)) {
+                        active = new_active;
+                        cfg = candidate_cfg;
+                        let _ = config::save_config(&config_path, &cfg);
+                        consecutive_render_errors = 0;
+                        let _ = std::fs::remove_file(&render_err_log);
+                    }
                 }
             }
         }
@@ -548,6 +558,8 @@ fn main() {
                 ActiveRenderer::create(hwnd, hinstance, width, height, &base_dir, &cfg)
             {
                 active = new_active;
+                consecutive_render_errors = 0;
+                let _ = std::fs::remove_file(&render_err_log);
             }
         }
 
@@ -617,7 +629,32 @@ fn main() {
             (0.5, 0.5)
         };
 
-        let _ = active.render(elapsed, mx, my, &cfg);
+        match active.render(elapsed, mx, my, &cfg) {
+            Ok(()) => {
+                if consecutive_render_errors > 0 {
+                    consecutive_render_errors = 0;
+                    let _ = std::fs::remove_file(&render_err_log);
+                }
+            }
+            Err(err) => {
+                consecutive_render_errors = consecutive_render_errors.saturating_add(1);
+                if consecutive_render_errors == 5 {
+                    let _ = std::fs::write(&render_err_log, &err);
+                }
+                if consecutive_render_errors >= 5
+                    && now.duration_since(last_recovery_attempt) >= Duration::from_secs(5)
+                {
+                    last_recovery_attempt = now;
+                    if let Ok(new_active) =
+                        ActiveRenderer::create(hwnd, hinstance, width, height, &base_dir, &cfg)
+                    {
+                        active = new_active;
+                        consecutive_render_errors = 0;
+                        let _ = std::fs::remove_file(&render_err_log);
+                    }
+                }
+            }
+        }
 
         let render_time = frame_start.elapsed();
         if render_time < frame_duration {
