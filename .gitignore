@@ -5,8 +5,14 @@
 # Log aplikasi
 *.log
 
-# Video wallpaper lokal; gunakan gambar bawaan sebagai fallback
-/loop.mp4
+# Konfigurasi lokal pengguna (lihat config.example.json)
+/config.json
 
-# Panduan agen untuk mesin lokal
+# Video wallpaper lokal
+/loop.mp4
+/wallpapers/*
+!/wallpapers/.gitkeep
+
+# Catatan agen lokal
 /AGENTS.md
+/PLAN_CODEX.md

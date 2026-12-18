@@ -96,6 +96,19 @@ fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+fn resolve_base_dir() -> PathBuf {
+    let exe = exe_dir();
+    if exe.join("config.json").exists() || exe.join("assets").is_dir() {
+        return exe;
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join("config.json").exists() || cwd.join("assets").is_dir() {
+            return cwd;
+        }
+    }
+    exe
+}
+
 fn resolve_asset_path(base_dir: &Path, path_str: &str) -> PathBuf {
     let p = Path::new(path_str);
     if p.is_absolute() {
@@ -401,7 +414,7 @@ fn main() {
     let is_windowed = args.iter().any(|a| a == "--windowed");
     let is_check = args.iter().any(|a| a == "--check");
 
-    let base_dir = exe_dir();
+    let base_dir = resolve_base_dir();
 
     if is_check {
         match run_check(&base_dir) {
@@ -513,7 +526,13 @@ fn main() {
 
         if state.choose_wallpaper_requested {
             state.choose_wallpaper_requested = false;
-            if let Some(chosen) = sys_util::pick_wallpaper_file(tray_hwnd.unwrap_or(hwnd), &base_dir)
+            let wallpapers_dir = base_dir.join("wallpapers");
+            let picker_dir = if wallpapers_dir.is_dir() {
+                wallpapers_dir.as_path()
+            } else {
+                base_dir.as_path()
+            };
+            if let Some(chosen) = sys_util::pick_wallpaper_file(tray_hwnd.unwrap_or(hwnd), picker_dir)
             {
                 let mut candidate_cfg = cfg.clone();
                 let stored = match chosen.strip_prefix(&base_dir) {

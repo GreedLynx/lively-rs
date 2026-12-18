@@ -16,8 +16,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            video: Some("loop.mp4".to_string()),
-            image: "bg.webp".to_string(),
+            video: Some("wallpapers/loop.mp4".to_string()),
+            image: "assets/bg.webp".to_string(),
             fps: 30,
             fire_intensity: 1.0,
             butterflies: false,
