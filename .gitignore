@@ -1,0 +1,12 @@
+# Hasil kompilasi dan aplikasi lokal
+/target/
+*.exe
+
+# Log aplikasi
+*.log
+
+# Video wallpaper lokal; gunakan gambar bawaan sebagai fallback
+/loop.mp4
+
+# Panduan agen untuk mesin lokal
+/AGENTS.md
