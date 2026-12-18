@@ -598,8 +598,11 @@ fn main() {
             }
         }
 
-        let fps = cfg.fps.max(1);
-        let frame_duration = Duration::from_secs_f64(1.0 / fps as f64);
+        let fallback_duration = Duration::from_secs_f64(1.0 / cfg.fps.max(1) as f64);
+        let frame_duration = match &active {
+            ActiveRenderer::Video(v) => v.frame_duration().unwrap_or(fallback_duration),
+            ActiveRenderer::Shader(_) => fallback_duration,
+        };
 
         let now = Instant::now();
         if !is_windowed && now.duration_since(last_bottom_check) >= Duration::from_secs(2) {

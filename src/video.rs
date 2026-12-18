@@ -1,6 +1,7 @@
 use core::ffi::c_void;
 use std::path::Path;
 use std::ptr::null_mut;
+use std::time::Duration;
 
 use windows::core::{Interface, GUID, HSTRING, PROPVARIANT};
 use windows::Win32::Foundation::{RPC_E_CHANGED_MODE, S_FALSE, S_OK};
@@ -14,7 +15,8 @@ use windows::Win32::Media::MediaFoundation::{
     IMFSourceReader, MFCreateAttributes, MFCreateDXGIDeviceManager, MFCreateMediaType,
     MFCreateSourceReaderFromURL, MFMediaType_Video, MFShutdown, MFStartup, MFVideoArea,
     MFVideoFormat_RGB32, MFSTARTUP_NOSOCKET, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE,
-    MF_MT_GEOMETRIC_APERTURE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE,
+    MF_MT_FRAME_RATE, MF_MT_GEOMETRIC_APERTURE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE,
+    MF_MT_SUBTYPE,
     MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED,
     MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_D3D_MANAGER,
     MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
@@ -38,7 +40,15 @@ pub struct VideoPlayer {
     vis_w: u32,
     vis_h: u32,
     stride: i32,
+    frame_duration: Option<Duration>,
     mf_started: bool,
+}
+
+fn frame_duration_from_ratio(packed: u64) -> Option<Duration> {
+    let numerator = (packed >> 32) as u32;
+    let denominator = packed as u32;
+    (numerator != 0 && denominator != 0)
+        .then(|| Duration::from_secs_f64(denominator as f64 / numerator as f64))
 }
 
 unsafe fn query_aperture(mt: &IMFMediaType) -> Option<(u32, u32)> {
@@ -212,6 +222,7 @@ impl VideoPlayer {
                 vis_w: 0,
                 vis_h: 0,
                 stride: 0,
+                frame_duration: None,
                 mf_started: true,
             };
 
@@ -221,6 +232,12 @@ impl VideoPlayer {
                     Err(_) => open_reader(path, false)?,
                 };
 
+            // shortcut: native FPS assumes a constant frame rate; use sample timestamps for variable-rate video.
+            player.frame_duration = reader
+                .GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32, 0)
+                .ok()
+                .and_then(|mt| mt.GetUINT64(&MF_MT_FRAME_RATE).ok())
+                .and_then(frame_duration_from_ratio);
             player.reader = Some(reader);
             player.d3d_device = d3d_device;
             player.dxgi_manager = dxgi_manager;
@@ -231,6 +248,10 @@ impl VideoPlayer {
 
             Ok(player)
         }
+    }
+
+    pub fn frame_duration(&self) -> Option<Duration> {
+        self.frame_duration
     }
 
     unsafe fn blit_frame(&self, bits: *const c_void, pitch: i32, is_top_down: bool) {
@@ -384,5 +405,24 @@ impl Drop for VideoPlayer {
             }
             self.mf_started = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frame_duration_from_ratio;
+    use std::time::Duration;
+
+    #[test]
+    fn reads_media_foundation_frame_rate_ratio() {
+        assert_eq!(
+            frame_duration_from_ratio((60u64 << 32) | 1),
+            Some(Duration::from_nanos(16_666_667))
+        );
+        assert_eq!(
+            frame_duration_from_ratio((60_000u64 << 32) | 1001),
+            Some(Duration::from_nanos(16_683_333))
+        );
+        assert_eq!(frame_duration_from_ratio(0), None);
     }
 }
