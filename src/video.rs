@@ -1,4 +1,6 @@
+use crate::config::DisplayMode;
 use core::ffi::c_void;
+use windows_sys::Win32::Graphics::Gdi::{PatBlt, BLACKNESS};
 use std::path::Path;
 use std::ptr::null_mut;
 use std::time::Duration;
@@ -254,7 +256,7 @@ impl VideoPlayer {
         self.frame_duration
     }
 
-    unsafe fn blit_frame(&self, bits: *const c_void, pitch: i32, is_top_down: bool) {
+    unsafe fn blit_frame(&self, bits: *const c_void, pitch: i32, is_top_down: bool, mode: DisplayMode) {
         let mut rc: RECT = std::mem::zeroed();
         let (dst_w, dst_h) = if GetClientRect(self.hwnd, &mut rc) != 0
             && (rc.right - rc.left) > 0
@@ -280,16 +282,32 @@ impl VideoPlayer {
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = BI_RGB;
 
+            let source = [self.vis_w as f32, self.vis_h as f32];
+            let [sx, sy] = mode.uv_scale(dst_w as u32, dst_h as u32, source);
+            let w = ((dst_w as f32 / sx).round() as i32).clamp(1, dst_w);
+            let h = ((dst_h as f32 / sy).round() as i32).clamp(1, dst_h);
+            let x = (dst_w - w) / 2;
+            let y = (dst_h - h) / 2;
+            if w < dst_w {
+                PatBlt(hdc, 0, 0, x, dst_h, BLACKNESS);
+                PatBlt(hdc, x + w, 0, dst_w - x - w, dst_h, BLACKNESS);
+            }
+            if h < dst_h {
+                PatBlt(hdc, 0, 0, dst_w, y, BLACKNESS);
+                PatBlt(hdc, 0, y + h, dst_w, dst_h - y - h, BLACKNESS);
+            }
+            let crop_w = ((source[0] * sx).round() as i32).clamp(1, self.vis_w as i32);
+            let crop_h = ((source[1] * sy).round() as i32).clamp(1, self.vis_h as i32);
             StretchDIBits(
                 hdc,
-                0,
-                0,
-                dst_w,
-                dst_h,
-                0,
-                0,
-                self.vis_w as i32,
-                self.vis_h as i32,
+                x,
+                y,
+                w,
+                h,
+                (self.vis_w as i32 - crop_w) / 2,
+                (self.vis_h as i32 - crop_h) / 2,
+                crop_w,
+                crop_h,
                 bits,
                 &bmi,
                 DIB_RGB_COLORS,
@@ -299,7 +317,7 @@ impl VideoPlayer {
         }
     }
 
-    pub fn render_next_frame(&mut self) -> Result<(), String> {
+    pub fn render_next_frame(&mut self, mode: DisplayMode) -> Result<(), String> {
         let reader = self
             .reader
             .as_ref()
@@ -353,11 +371,11 @@ impl VideoPlayer {
                         if buf2d.Lock2D(&mut scanline0, &mut pitch).is_ok() {
                             if !scanline0.is_null() && pitch != 0 {
                                 if pitch > 0 {
-                                    self.blit_frame(scanline0 as *const c_void, pitch, true);
+                                    self.blit_frame(scanline0 as *const c_void, pitch, true, mode);
                                 } else {
                                     let bottom_ptr = scanline0
                                         .offset((self.vis_h as isize - 1) * (pitch as isize));
-                                    self.blit_frame(bottom_ptr as *const c_void, pitch, false);
+                                    self.blit_frame(bottom_ptr as *const c_void, pitch, false, mode);
                                 }
                             }
                             let _ = buf2d.Unlock2D();
@@ -375,12 +393,12 @@ impl VideoPlayer {
                     let required = pitch.unsigned_abs().saturating_mul(self.vis_h);
                     if !data_ptr.is_null() && cur_len >= required && pitch != 0 {
                         if pitch > 0 {
-                            self.blit_frame(data_ptr as *const c_void, pitch, true);
+                            self.blit_frame(data_ptr as *const c_void, pitch, true, mode);
                         } else {
                             let skip_rows = self.coded_h.saturating_sub(self.vis_h) as usize;
                             let row_bytes = pitch.unsigned_abs() as usize;
                             let bottom_ptr = data_ptr.add(skip_rows * row_bytes);
-                            self.blit_frame(bottom_ptr as *const c_void, pitch, false);
+                            self.blit_frame(bottom_ptr as *const c_void, pitch, false, mode);
                         }
                     }
 

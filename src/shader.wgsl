@@ -1,6 +1,6 @@
 struct Uniforms {
     resolution: vec2<f32>,
-    img_size: vec2<f32>,
+    uv_scale: vec2<f32>,
     mouse: vec2<f32>,
     time: f32,
     fire_intensity: f32,
@@ -67,16 +67,8 @@ fn fbm(p_in: vec2<f32>) -> f32 {
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let t = u.time;
     let screen_aspect = u.resolution.x / max(u.resolution.y, 1.0);
-    let img_aspect = u.img_size.x / max(u.img_size.y, 1.0);
-
-    var scale = vec2<f32>(1.0, 1.0);
-    if (screen_aspect > img_aspect) {
-        scale.y = img_aspect / screen_aspect;
-    } else {
-        scale.x = screen_aspect / img_aspect;
-    }
-
-    var uv = (in.uv - 0.5) * scale + 0.5;
+    var uv = (in.uv - 0.5) * u.uv_scale + 0.5;
+    let outside = any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0));
     if ((u.flags & 4u) != 0u) {
         let parallax = (u.mouse - 0.5) * 0.014;
         uv = (uv - 0.5) * 0.985 + 0.5 + parallax;
@@ -183,5 +175,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         col += spirits * 0.75;
     }
 
-    return vec4<f32>(col, 1.0);
+    return vec4<f32>(select(col, vec3<f32>(0.0), outside), 1.0);
 }

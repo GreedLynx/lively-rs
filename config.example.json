@@ -1,6 +1,7 @@
 {
   "video": "wallpapers/loop.mp4",
   "image": "assets/bg.webp",
+  "display_mode": "fill",
   "fps": 30,
   "fire_intensity": 1.0,
   "butterflies": false,

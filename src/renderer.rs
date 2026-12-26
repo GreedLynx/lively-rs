@@ -8,13 +8,13 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
 
-use crate::config::Config;
+use crate::config::{Config, DisplayMode};
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
 struct Uniforms {
     resolution: [f32; 2],
-    img_size: [f32; 2],
+    uv_scale: [f32; 2],
     mouse: [f32; 2],
     time: f32,
     fire_intensity: f32,
@@ -415,8 +415,9 @@ impl Renderer {
         }
 
         let uniforms = Uniforms {
-            resolution: [self.render_w as f32, self.render_h as f32],
-            img_size: self.img_size,
+            resolution: [self.width as f32, self.height as f32],
+            uv_scale: cfg.display_mode.unwrap_or(DisplayMode::Fill)
+                .uv_scale(self.width, self.height, self.img_size),
             mouse: [mouse_nx, mouse_ny],
             time,
             fire_intensity: cfg.fire_intensity,

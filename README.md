@@ -31,6 +31,7 @@ Salin `config.example.json` menjadi `config.json` lalu sesuaikan path wallpaper 
 {
   "video": "wallpapers/loop.mp4",
   "image": "assets/bg.webp",
+  "display_mode": "fill",
   "fps": 30,
   "fire_intensity": 1.0,
   "butterflies": false,
@@ -40,7 +41,21 @@ Salin `config.example.json` menjadi `config.json` lalu sesuaikan path wallpaper 
 }
 ```
 
+### Mode tampilan
+
+Klik kanan ikon tray lalu pilih **Display Mode**. Pilihan berlaku untuk video dan gambar, serta tersimpan di `config.json`. Jika mengedit file secara manual, pilih **Reload Config**.
+
+| Mode | Nilai `display_mode` | Tampilan |
+| --- | --- | --- |
+| Fit | `"fit"` | Menampilkan seluruh wallpaper dengan proporsi asli. Ruang kosong di sisi atau atas dan bawah berwarna hitam. |
+| Fill | `"fill"` | Memenuhi layar dengan proporsi asli dan memotong tepi secara merata bila perlu. |
+| Stretch | `"stretch"` | Menyesuaikan lebar dan tinggi secara terpisah sehingga wallpaper bisa terlihat melebar atau memanjang. |
+
+Jika `display_mode` belum diatur, video memakai Stretch dan gambar memakai Fill.
+
 ## Build & Menjalankan
+
+Untuk menyematkan ikon aplikasi, build memakai `windres.exe` dari w64devkit di `%LOCALAPPDATA%\w64devkit-root\w64devkit\bin` atau dari PATH. Jika lokasinya berbeda, atur `$env:WINDRES` ke path lengkap `windres.exe` tanpa menambahkan folder bin w64devkit ke PATH.
 
 ```powershell
 cargo build --release

@@ -6,6 +6,9 @@ mod sys_util;
 mod video;
 mod workerw;
 
+use config::DisplayMode;
+use windows_sys::Win32::UI::WindowsAndMessaging::{MF_POPUP, MessageBoxW, MB_ICONWARNING};
+
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
@@ -26,7 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
     DispatchMessageW, GetCursorPos, GetSystemMetrics, LoadIconW, PeekMessageW, PostMessageW,
     PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, TrackPopupMenu,
-    TranslateMessage, CW_USEDEFAULT, IDI_APPLICATION, MF_CHECKED, MF_SEPARATOR, MF_STRING,
+    TranslateMessage, CW_USEDEFAULT, MF_CHECKED, MF_SEPARATOR, MF_STRING,
     MF_UNCHECKED, MSG, PM_REMOVE, SM_CXSCREEN, SM_CYSCREEN, SW_HIDE, SW_SHOW, TPM_BOTTOMALIGN,
     TPM_LEFTALIGN, WM_APP, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_NULL, WM_QUIT, WM_RBUTTONUP,
     WM_SIZE, WNDCLASSW, WINDOWPOS, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -43,6 +46,7 @@ extern "system" {
     ) -> *mut c_void;
 }
 
+const APP_ICON: *const u16 = 1 as *const u16; // Resource ID in assets/lively-rs.rc
 const WM_TRAYICON: u32 = WM_APP + 1;
 const ID_TRAY_PAUSE: usize = 1001;
 const ID_TRAY_RELOAD: usize = 1002;
@@ -50,10 +54,17 @@ const ID_TRAY_OPEN_FOLDER: usize = 1003;
 const ID_TRAY_EXIT: usize = 1004;
 const ID_TRAY_CHOOSE_WALLPAPER: usize = 1005;
 const ID_TRAY_AUTOSTART: usize = 1006;
+const DISPLAY_MODES: [(usize, DisplayMode, &str); 3] = [
+    (1007, DisplayMode::Fit, "Fit"),
+    (1008, DisplayMode::Fill, "Fill"),
+    (1009, DisplayMode::Stretch, "Stretch"),
+];
 
 struct AppState {
     is_windowed: bool,
     paused: bool,
+    display_mode: DisplayMode,
+    requested_mode: Option<DisplayMode>,
     autostart_enabled: bool,
     choose_wallpaper_requested: bool,
     toggle_autostart_requested: bool,
@@ -72,6 +83,8 @@ impl AppState {
         Self {
             is_windowed,
             paused: false,
+            display_mode: DisplayMode::Stretch,
+            requested_mode: None,
             autostart_enabled: sys_util::is_autostart_enabled(),
             choose_wallpaper_requested: false,
             toggle_autostart_requested: false,
@@ -161,7 +174,7 @@ impl ActiveRenderer {
 
     fn render(&mut self, elapsed: f32, mx: f32, my: f32, cfg: &config::Config) -> Result<(), String> {
         match self {
-            Self::Video(v) => v.render_next_frame(),
+            Self::Video(v) => v.render_next_frame(cfg.display_mode.unwrap_or(DisplayMode::Stretch)),
             Self::Shader(r) => r.render(elapsed, mx, my, cfg),
         }
     }
@@ -191,13 +204,9 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_TRAYICON => {
             let event = (lparam & 0xFFFF) as u32;
-            if event == WM_RBUTTONUP || event == WM_LBUTTONUP {
-                let (paused, autostart) = if !state_ptr.is_null() {
-                    ((*state_ptr).paused, (*state_ptr).autostart_enabled)
-                } else {
-                    (false, false)
-                };
-                show_tray_menu(hwnd, paused, autostart);
+            if !state_ptr.is_null() && (event == WM_RBUTTONUP || event == WM_LBUTTONUP) {
+                show_tray_menu(hwnd, (*state_ptr).paused, (*state_ptr).autostart_enabled,
+                    (*state_ptr).display_mode);
             }
             0
         }
@@ -224,7 +233,11 @@ unsafe extern "system" fn wnd_proc(
                         (*state_ptr).quit_requested = true;
                         PostQuitMessage(0);
                     }
-                    _ => {}
+                    _ => {
+                        if let Some(&(_, mode, _)) = DISPLAY_MODES.iter().find(|item| item.0 == id) {
+                            (*state_ptr).requested_mode = Some(mode);
+                        }
+                    }
                 }
             }
             0
@@ -259,7 +272,7 @@ unsafe extern "system" fn wnd_proc(
     }
 }
 
-unsafe fn show_tray_menu(hwnd: HWND, paused: bool, autostart: bool) {
+unsafe fn show_tray_menu(hwnd: HWND, paused: bool, autostart: bool, current: DisplayMode) {
     let menu = CreatePopupMenu();
     if menu.is_null() {
         return;
@@ -275,6 +288,16 @@ unsafe fn show_tray_menu(hwnd: HWND, paused: bool, autostart: bool) {
     let pause_flags = MF_STRING | if paused { MF_CHECKED } else { MF_UNCHECKED };
     let autostart_flags = MF_STRING | if autostart { MF_CHECKED } else { MF_UNCHECKED };
     AppendMenuW(menu, MF_STRING, ID_TRAY_CHOOSE_WALLPAPER, choose_label.as_ptr());
+    let modes = CreatePopupMenu();
+    if !modes.is_null() {
+        for (id, mode, label) in DISPLAY_MODES {
+            let flags = if mode == current { MF_CHECKED } else { MF_UNCHECKED };
+            AppendMenuW(modes, MF_STRING | flags, id, wide_str(label).as_ptr());
+        }
+        if AppendMenuW(menu, MF_POPUP, modes as usize, wide_str("Display Mode").as_ptr()) == 0 {
+            DestroyMenu(modes);
+        }
+    }
     AppendMenuW(menu, pause_flags, ID_TRAY_PAUSE, pause_label.as_ptr());
     AppendMenuW(menu, MF_STRING, ID_TRAY_RELOAD, reload_label.as_ptr());
     AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN_FOLDER, open_label.as_ptr());
@@ -306,7 +329,7 @@ unsafe fn add_tray_icon(hwnd: HWND) -> NOTIFYICONDATAW {
     nid.uID = 1;
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_TRAYICON;
-    nid.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
+    nid.hIcon = LoadIconW(GetModuleHandleW(null()), APP_ICON);
 
     let tip = wide_str("Lively-RS Wallpaper");
     let len = tip.len().min(nid.szTip.len());
@@ -338,7 +361,7 @@ unsafe fn create_app_window(
         cbClsExtra: 0,
         cbWndExtra: 0,
         hInstance: hinstance,
-        hIcon: LoadIconW(null_mut(), IDI_APPLICATION),
+        hIcon: LoadIconW(hinstance, APP_ICON),
         hCursor: null_mut(),
         hbrBackground: null_mut(),
         lpszMenuName: null(),
@@ -506,6 +529,10 @@ fn main() {
     let render_err_log = base_dir.join("render-error.log");
 
     'main_loop: loop {
+        state.display_mode = cfg.display_mode.unwrap_or(match &active {
+            ActiveRenderer::Video(_) => DisplayMode::Stretch,
+            ActiveRenderer::Shader(_) => DisplayMode::Fill,
+        });
         while unsafe { PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) } != 0 {
             if msg.message == WM_QUIT {
                 break 'main_loop;
@@ -556,6 +583,16 @@ fn main() {
                         consecutive_render_errors = 0;
                         let _ = std::fs::remove_file(&render_err_log);
                     }
+                }
+            }
+        }
+
+        if let Some(mode) = state.requested_mode.take() {
+            cfg.display_mode = Some(mode);
+            if let Err(err) = config::save_config(&config_path, &cfg) {
+                unsafe {
+                    MessageBoxW(tray_hwnd.unwrap_or(hwnd), wide_str(&err).as_ptr(),
+                        wide_str("Lively-RS").as_ptr(), MB_ICONWARNING);
                 }
             }
         }
