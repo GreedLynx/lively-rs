@@ -1,31 +1,61 @@
-# lively-rs
+﻿# Lively-RS
 
-Engine wallpaper desktop animasi berbasis Rust yang sangat ringan untuk Windows 11 (25H2 / 26H2), dirancang sebagai alternatif minimal untuk Lively Wallpaper / Wallpaper Engine (~3 MB `.exe`, ~0% CPU rata-rata, ~32 MB RAM saat startup).
+<div align="center">
+  <img src="assets/lively-rs.ico" alt="Lively-RS icon" width="96" />
+  <h3>Wallpaper animasi ringan untuk Windows 11</h3>
+  <p>Mesin wallpaper desktop native berbasis Rust dengan decoding video melalui Windows Media Foundation dan D3D11.</p>
+  <p>
+    <a href="https://github.com/GreedLynx/lively-rs/releases/latest"><strong>Unduh versi terbaru</strong></a>
+    &nbsp;·&nbsp;
+    <a href="#fitur">Fitur</a>
+    &nbsp;·&nbsp;
+    <a href="#instalasi">Instalasi</a>
+    &nbsp;·&nbsp;
+    <a href="#konfigurasi">Konfigurasi</a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/github/v/release/GreedLynx/lively-rs?label=rilis" alt="Rilis terbaru" />
+    <img src="https://img.shields.io/github/license/GreedLynx/lively-rs" alt="Lisensi" />
+    <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4" alt="Windows 11" />
+    <img src="https://img.shields.io/badge/built%20with-Rust-orange" alt="Dibuat dengan Rust" />
+  </p>
+</div>
 
-## Fitur Utama
+## Preview
 
-- **Hardware Video Decode**: Menggunakan Windows Media Foundation (`IMFSourceReader`) dengan akselerasi GPU D3D11 (`IMFDXGIDeviceManager`) dan fallback otomatis ke software decode bila diperlukan.
-- **FPS video otomatis**: Interval frame mengikuti metadata FPS video (termasuk 60 fps dan 59,94 fps). `fps` di konfigurasi menjadi cadangan jika metadata tidak tersedia dan tetap mengatur mode shader.
-- **Shader Fallback**: Menggunakan `wgpu` (DX12) untuk menampilkan gambar statis/beranimasi (`assets/bg.webp` + `assets/motion_mask.png`) jika tidak ada video yang aktif.
-- **Ramah Windows 11**: Mendukung auto-hide taskbar, Aero Peek / taskbar thumbnail preview (`DWMWA_EXCLUDED_FROM_PEEK`), auto-pause saat ada aplikasi fullscreen, dan auto-recovery saat `explorer.exe` restart.
-- **System Tray Menu**: `Choose Wallpaper...`, `Pause`/`Resume`, `Reload Config`, `Open Folder`, `Start with Windows`, dan `Exit`.
+<p align="center">
+  <img src="assets/bg.webp" alt="Preview wallpaper bawaan Lively-RS" width="900" />
+</p>
 
-## Struktur Folder
+*Gambar di atas adalah wallpaper contoh bawaan. Pilih video atau gambar milikmu lewat menu ikon tray **Choose Wallpaper...**.*
 
-```text
-lively-rs/
-├── assets/               # Aset gambar & motion mask bawaan untuk mode shader
-├── wallpapers/           # Folder lokal untuk file video wallpaper (di-gitignore kecuali .gitkeep)
-├── src/                  # Source code Rust
-├── config.example.json   # Contoh template konfigurasi
-├── config.json           # Konfigurasi lokal (di-gitignore)
-├── Cargo.toml
-└── Cargo.lock
+## Fitur
+
+| Fitur | Keterangan |
+| --- | --- |
+| Video dengan akselerasi GPU | Decoding Windows Media Foundation memakai D3D11, dengan fallback ke software decode. |
+| FPS otomatis | Kecepatan pemutaran mengikuti metadata FPS video, termasuk 60 dan 59,94 FPS. |
+| Mode tampilan | Pilih **Fit**, **Fill**, atau **Stretch** dari menu ikon tray. |
+| Shader fallback | Tetap menampilkan wallpaper gambar jika video tidak tersedia atau gagal dibuka. |
+| Integrasi desktop Windows | Mendukung auto-hide taskbar, jeda saat aplikasi fullscreen, Aero Peek, dan pemulihan setelah Explorer dimulai ulang. |
+| Kontrol ikon tray | Pilih wallpaper, jeda atau lanjutkan, muat ulang konfigurasi, buka folder, atur mulai bersama Windows, atau keluar. |
+
+## Instalasi
+
+1. Unduh [`lively-rs.exe` dari rilis terbaru](https://github.com/GreedLynx/lively-rs/releases/latest).
+2. Simpan executable bersama folder `assets` dari repository.
+3. Jalankan `lively-rs.exe`. Aplikasi berjalan di desktop dan bisa dikendalikan dari ikon system tray.
+
+Untuk build dari source, gunakan Rust stable dan `windres.exe` dari w64devkit. Atur `$env:WINDRES` jika windres tidak tersedia di `%LOCALAPPDATA%\w64devkit-root\w64devkit\bin`.
+
+```powershell
+$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:LOCALAPPDATA\w64devkit-dlltool;$env:PATH"
+cargo build --release
 ```
 
 ## Konfigurasi
 
-Salin `config.example.json` menjadi `config.json` lalu sesuaikan path wallpaper atau pengaturannya:
+Salin `config.example.json` sebagai `config.json`, lalu ubah path wallpaper dan opsinya.
 
 ```json
 {
@@ -41,33 +71,20 @@ Salin `config.example.json` menjadi `config.json` lalu sesuaikan path wallpaper 
 }
 ```
 
-### Mode tampilan
-
-Klik kanan ikon tray lalu pilih **Display Mode**. Pilihan berlaku untuk video dan gambar, serta tersimpan di `config.json`. Jika mengedit file secara manual, pilih **Reload Config**.
-
-| Mode | Nilai `display_mode` | Tampilan |
+| Mode | Nilai | Hasil |
 | --- | --- | --- |
-| Fit | `"fit"` | Menampilkan seluruh wallpaper dengan proporsi asli. Ruang kosong di sisi atau atas dan bawah berwarna hitam. |
-| Fill | `"fill"` | Memenuhi layar dengan proporsi asli dan memotong tepi secara merata bila perlu. |
-| Stretch | `"stretch"` | Menyesuaikan lebar dan tinggi secara terpisah sehingga wallpaper bisa terlihat melebar atau memanjang. |
+| Fit | `"fit"` | Menampilkan gambar utuh dengan rasio asli. Bagian kosong diisi hitam. |
+| Fill | `"fill"` | Memenuhi layar dan memotong sisi seperlunya. |
+| Stretch | `"stretch"` | Mengisi layar dengan menyesuaikan lebar dan tinggi secara terpisah. |
 
-Jika `display_mode` belum diatur, video memakai Stretch dan gambar memakai Fill.
+Klik kanan ikon tray lalu pilih **Display Mode**. Pilihan disimpan ke `config.json`. Tanpa nilai `display_mode`, video memakai Stretch dan gambar memakai Fill.
 
-## Build & Menjalankan
+## Opsi command line
 
-Untuk menyematkan ikon aplikasi, build memakai `windres.exe` dari w64devkit di `%LOCALAPPDATA%\w64devkit-root\w64devkit\bin` atau dari PATH. Jika lokasinya berbeda, atur `$env:WINDRES` ke path lengkap `windres.exe` tanpa menambahkan folder bin w64devkit ke PATH.
+| Perintah | Fungsi |
+| --- | --- |
+| `lively-rs.exe` | Menjalankan wallpaper desktop. |
+| `lively-rs.exe --windowed` | Menjalankan jendela 1280×720 untuk mencoba renderer. |
+| `lively-rs.exe --check` | Memeriksa inisialisasi renderer dan merender dua frame uji. |
 
-```powershell
-cargo build --release
-Copy-Item "target\release\lively-rs.exe" ".\lively-rs.exe" -Force
-```
-
-Opsi CLI yang tersedia:
-- `.\lively-rs.exe` — Menjalankan wallpaper di latar belakang desktop dengan ikon system tray.
-- `.\lively-rs.exe --windowed` — Menjalankan dalam mode jendela biasa (1280×720) untuk pengujian.
-- `.\lively-rs.exe --check` — Memverifikasi inisialisasi renderer dan merender 2 frame uji lalu keluar.
-
-## Catatan Windows 11
-
-- Wallpaper berjalan sebagai window top-level `HWND_BOTTOM` yang di-attach ke `Progman`, sehingga kompatibel dengan auto-hide taskbar dan preview taskbar.
-- Untuk pengalaman terbaik, ikon desktop disarankan tetap disembunyikan.
+> Disarankan menyembunyikan ikon desktop agar wallpaper tampil sesuai lapisan desktop Windows yang digunakan project ini.
