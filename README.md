@@ -15,7 +15,7 @@
   </p>
   <p>
     <img src="https://img.shields.io/github/v/release/GreedLynx/lively-rs?label=rilis" alt="Rilis terbaru" />
-    <img src="https://img.shields.io/github/license/GreedLynx/lively-rs" alt="Lisensi" />
+    <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="Lisensi MIT" />
     <img src="https://img.shields.io/badge/platform-Windows%2011-0078D4" alt="Windows 11" />
     <img src="https://img.shields.io/badge/built%20with-Rust-orange" alt="Dibuat dengan Rust" />
   </p>
