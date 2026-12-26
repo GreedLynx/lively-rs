@@ -2,6 +2,7 @@
 name = "lively-rs"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 [dependencies]
 wgpu = { version = "24", default-features = false, features = ["dx12", "wgsl"] }

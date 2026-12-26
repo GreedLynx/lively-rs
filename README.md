@@ -88,3 +88,7 @@ Klik kanan ikon tray lalu pilih **Display Mode**. Pilihan disimpan ke `config.js
 | `lively-rs.exe --check` | Memeriksa inisialisasi renderer dan merender dua frame uji. |
 
 > Disarankan menyembunyikan ikon desktop agar wallpaper tampil sesuai lapisan desktop Windows yang digunakan project ini.
+
+## Lisensi
+
+Kode sumber asli project ini dilisensikan di bawah [MIT License](LICENSE). Berkas wallpaper dan aset visual di `assets/` serta `wallpapers/` tidak tercakup oleh lisensi tersebut. Hak penggunaan dan redistribusi aset itu mengikuti lisensi atau izin dari pemilik masing-masing.
